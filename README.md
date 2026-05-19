@@ -23,7 +23,7 @@ A Spring Boot REST API that acts as a payment gateway, enabling merchants to pro
 ```bash
 # 1. Clone the repository
 git clone <repo-url>
-cd checkout-payment-gateway-challenge
+cd checkout-payment-gateway-challenge-java
 
 # 2. Start the bank simulator (requires Docker)
 docker compose up -d
