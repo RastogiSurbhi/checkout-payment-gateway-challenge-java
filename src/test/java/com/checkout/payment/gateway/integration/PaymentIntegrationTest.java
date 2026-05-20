@@ -6,7 +6,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
+
+import com.checkout.payment.gateway.model.domain.Payment;
 import com.checkout.payment.gateway.model.request.PostPaymentRequest;
+import com.checkout.payment.gateway.repository.PaymentsRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +22,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
 
 @SpringBootTest(
         properties = {
@@ -42,6 +49,9 @@ class PaymentIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private PaymentsRepository paymentsRepository;
 
 
     // Authorized payment flow
@@ -144,6 +154,28 @@ class PaymentIntegrationTest {
                 .doesNotContain("2222405343248877")
                 .doesNotContain("123");
     }
+
+    @Test
+    @DisplayName("authorization code from bank is correctly deserialized and stored")
+    void authorizationCodeIsDeserializedAndStored() throws Exception {
+        stubFor(WireMock.post(urlEqualTo("/payments"))
+                .willReturn(okJson("""
+                    {"authorized": true, "authorization_code": "auth-code-999"}
+                    """)));
+
+    MvcResult result = mockMvc.perform(post(BASE_URL)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(validPostPaymentRequest("2222405343248877"))))
+            .andExpect(status().isCreated())
+            .andReturn();
+
+    UUID paymentId = UUID.fromString(
+            objectMapper.readTree(result.getResponse().getContentAsString())
+                    .get("id").asText());
+
+    Payment stored = paymentsRepository.get(paymentId).orElseThrow();
+    assertThat(stored.getAuthorizationCode()).isEqualTo("auth-code-999");
+}
 
     // Helper method
     private PostPaymentRequest validPostPaymentRequest(String cardNumber) {
